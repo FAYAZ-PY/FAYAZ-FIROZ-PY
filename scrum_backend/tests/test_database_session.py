@@ -1,4 +1,7 @@
 import importlib
+from unittest.mock import Mock
+
+import pytest
 
 
 def test_engine_uses_database_url_from_environment(monkeypatch):
@@ -42,3 +45,30 @@ def test_engine_uses_documented_connection_pool_settings(monkeypatch):
     assert pool._max_overflow == 20
     assert pool._recycle == 1800
     assert pool._pre_ping is True
+
+
+def test_get_db_yields_and_closes_session_after_request(monkeypatch):
+    session_module = importlib.import_module("app.db.session")
+    db_session = Mock()
+    monkeypatch.setattr(session_module, "SessionLocal", Mock(return_value=db_session))
+
+    dependency = session_module.get_db()
+
+    assert next(dependency) is db_session
+    with pytest.raises(StopIteration):
+        next(dependency)
+    db_session.close.assert_called_once_with()
+
+
+def test_get_db_closes_session_when_request_raises(monkeypatch):
+    session_module = importlib.import_module("app.db.session")
+    db_session = Mock()
+    monkeypatch.setattr(session_module, "SessionLocal", Mock(return_value=db_session))
+
+    dependency = session_module.get_db()
+    assert next(dependency) is db_session
+
+    with pytest.raises(RuntimeError, match="request failed"):
+        dependency.throw(RuntimeError("request failed"))
+
+    db_session.close.assert_called_once_with()
