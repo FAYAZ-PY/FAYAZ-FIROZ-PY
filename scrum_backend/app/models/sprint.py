@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from typing import Optional
+from typing import List, Optional
 
 from sqlalchemy import (
     DateTime,
@@ -12,7 +12,7 @@ from sqlalchemy import (
     Text,
 )
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
 from app.models.enums import SprintStatus, StateCategory
@@ -69,3 +69,6 @@ class WorkflowState(Base):
         SQLEnum(StateCategory), default=StateCategory.TO_DO, nullable=False
     )
     position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    work_items: Mapped[List["WorkItem"]] = relationship(
+        "WorkItem", back_populates="status_state"
+    )
