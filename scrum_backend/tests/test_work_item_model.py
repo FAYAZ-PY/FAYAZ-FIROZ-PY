@@ -120,3 +120,44 @@ def test_work_item_defaults_type_and_priority():
         assert work_item.priority is WorkItemPriority.MEDIUM
 
     engine.dispose()
+
+
+def test_work_item_description_and_story_points_may_be_omitted():
+    engine = create_engine("sqlite:///:memory:")
+    Project.__table__.create(engine)
+    User.__table__.create(engine)
+    WorkflowState.__table__.create(engine)
+    WorkItem.__table__.create(engine)
+
+    with Session(engine) as session:
+        project = Project(name="Example Project", key="EXAMPLE")
+        reporter = User(
+            email="reporter@example.com",
+            password_hash="hash",
+            full_name="Reporter",
+        )
+        session.add_all([project, reporter])
+        session.flush()
+
+        status = WorkflowState(project_id=project.id, name="To Do")
+        session.add(status)
+        session.flush()
+
+        work_item = WorkItem(
+            project_id=project.id,
+            ticket_key="EXAMPLE-1",
+            title="Example story",
+            status_id=status.id,
+            reporter_id=reporter.id,
+        )
+        session.add(work_item)
+        session.commit()
+
+        assert work_item.description is None
+        assert work_item.story_points is None
+
+    assert WorkItem.__table__.c.description.nullable is True
+    assert WorkItem.__table__.c.story_points.nullable is True
+    assert WorkItem.__table__.c.status_id.nullable is False
+
+    engine.dispose()
