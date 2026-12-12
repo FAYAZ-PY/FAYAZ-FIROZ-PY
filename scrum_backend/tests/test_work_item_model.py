@@ -340,3 +340,80 @@ def test_work_item_relationships_resolve_related_records():
         assert unassigned_item.sprint is None
 
     engine.dispose()
+
+
+def test_work_item_lookup_and_composite_indexes_are_defined():
+    indexes = {
+        index.name: [column.name for column in index.columns]
+        for index in WorkItem.__table__.indexes
+    }
+
+    assert indexes["idx_workitem_project_sprint"] == ["project_id", "sprint_id"]
+    assert indexes["idx_workitem_status_priority"] == ["status_id", "priority"]
+    for column_name in (
+        "project_id",
+        "status_id",
+        "assignee_id",
+        "sprint_id",
+        "parent_id",
+    ):
+        assert any(
+            indexed_columns == [column_name]
+            for indexed_columns in indexes.values()
+        )
+
+
+def test_deleting_parent_work_item_cascades_to_children():
+    engine = create_engine("sqlite:///:memory:")
+
+    @event.listens_for(engine, "connect")
+    def enable_foreign_keys(connection, _):
+        cursor = connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    Project.__table__.create(engine)
+    User.__table__.create(engine)
+    Sprint.__table__.create(engine)
+    WorkflowState.__table__.create(engine)
+    WorkItem.__table__.create(engine)
+
+    with Session(engine) as session:
+        project = Project(name="Example Project", key="EXAMPLE")
+        reporter = User(
+            email="reporter@example.com",
+            password_hash="hash",
+            full_name="Reporter",
+        )
+        session.add_all([project, reporter])
+        session.flush()
+
+        status = WorkflowState(project_id=project.id, name="To Do")
+        session.add(status)
+        session.flush()
+
+        parent = WorkItem(
+            project_id=project.id,
+            ticket_key="EXAMPLE-1",
+            title="Parent story",
+            status_id=status.id,
+            reporter_id=reporter.id,
+        )
+        child = WorkItem(
+            project_id=project.id,
+            ticket_key="EXAMPLE-2",
+            title="Child task",
+            status_id=status.id,
+            reporter_id=reporter.id,
+            parent=parent,
+        )
+        session.add_all([parent, child])
+        session.commit()
+        child_id = child.id
+
+        session.delete(parent)
+        session.commit()
+
+        assert session.scalar(select(WorkItem.id).where(WorkItem.id == child_id)) is None
+
+    engine.dispose()

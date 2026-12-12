@@ -2,7 +2,15 @@ import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from sqlalchemy import DateTime, Enum as SQLEnum, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    DateTime,
+    Enum as SQLEnum,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -41,14 +49,19 @@ class WorkItem(Base):
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
+        index=True,
     )
     sprint_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("sprints.id", ondelete="SET NULL"),
         nullable=True,
+        index=True,
     )
     parent_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("work_items.id"), nullable=True
+        UUID(as_uuid=True),
+        ForeignKey("work_items.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
     )
     item_type: Mapped[WorkItemType] = mapped_column(
         SQLEnum(WorkItemType), default=WorkItemType.STORY, nullable=False
@@ -72,7 +85,10 @@ class WorkItem(Base):
         "WorkItem", remote_side=[id], back_populates="children"
     )
     children: Mapped[List["WorkItem"]] = relationship(
-        "WorkItem", back_populates="parent"
+        "WorkItem",
+        back_populates="parent",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
     project: Mapped["Project"] = relationship("Project")
     sprint: Mapped[Optional["Sprint"]] = relationship("Sprint")
@@ -81,3 +97,20 @@ class WorkItem(Base):
         "User", foreign_keys=[assignee_id]
     )
     reporter: Mapped["User"] = relationship("User", foreign_keys=[reporter_id])
+    comments: Mapped[List["Comment"]] = relationship(
+        "Comment",
+        back_populates="work_item",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    attachments: Mapped[List["Attachment"]] = relationship(
+        "Attachment",
+        back_populates="work_item",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+    __table_args__ = (
+        Index("idx_workitem_project_sprint", "project_id", "sprint_id"),
+        Index("idx_workitem_status_priority", "status_id", "priority"),
+    )
