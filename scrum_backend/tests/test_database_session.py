@@ -2,6 +2,8 @@ import importlib
 from unittest.mock import Mock
 
 import pytest
+from sqlalchemy import Integer
+from sqlalchemy.orm import Mapped, mapped_column
 
 
 def test_engine_uses_database_url_from_environment(monkeypatch):
@@ -72,3 +74,14 @@ def test_get_db_closes_session_when_request_raises(monkeypatch):
         dependency.throw(RuntimeError("request failed"))
 
     db_session.close.assert_called_once_with()
+
+
+def test_orm_model_table_is_registered_on_shared_base_metadata():
+    session_module = importlib.import_module("app.db.session")
+
+    class MetadataProbe(session_module.Base):
+        __tablename__ = "metadata_probe"
+
+        id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+    assert MetadataProbe.__table__ is session_module.Base.metadata.tables["metadata_probe"]

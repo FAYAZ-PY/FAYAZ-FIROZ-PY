@@ -2,7 +2,7 @@ import os
 from typing import Generator
 
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 
 DATABASE_URL = os.getenv(
@@ -18,6 +18,11 @@ engine = create_engine(
     pool_pre_ping=True,
     echo=False,
 )
+
+
+class Base(DeclarativeBase):
+    pass
+
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
