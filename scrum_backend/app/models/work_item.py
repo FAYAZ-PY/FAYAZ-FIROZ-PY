@@ -1,10 +1,10 @@
 import uuid
 from datetime import datetime, timezone
-from typing import Optional
+from typing import List, Optional
 
 from sqlalchemy import DateTime, Enum as SQLEnum, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
 from app.models.enums import WorkItemPriority, WorkItemType
@@ -34,6 +34,9 @@ class WorkItem(Base):
     reporter_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
     )
+    parent_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("work_items.id"), nullable=True
+    )
     item_type: Mapped[WorkItemType] = mapped_column(
         SQLEnum(WorkItemType), default=WorkItemType.STORY, nullable=False
     )
@@ -50,4 +53,11 @@ class WorkItem(Base):
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
         nullable=False,
+    )
+
+    parent: Mapped[Optional["WorkItem"]] = relationship(
+        "WorkItem", remote_side=[id], back_populates="children"
+    )
+    children: Mapped[List["WorkItem"]] = relationship(
+        "WorkItem", back_populates="parent"
     )
