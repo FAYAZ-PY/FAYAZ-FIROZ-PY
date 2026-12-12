@@ -161,3 +161,55 @@ def test_work_item_description_and_story_points_may_be_omitted():
     assert WorkItem.__table__.c.status_id.nullable is False
 
     engine.dispose()
+
+
+def test_parent_and_children_work_item_relationships_are_traversable():
+    engine = create_engine("sqlite:///:memory:")
+    Project.__table__.create(engine)
+    User.__table__.create(engine)
+    WorkflowState.__table__.create(engine)
+    WorkItem.__table__.create(engine)
+
+    with Session(engine) as session:
+        project = Project(name="Example Project", key="EXAMPLE")
+        reporter = User(
+            email="reporter@example.com",
+            password_hash="hash",
+            full_name="Reporter",
+        )
+        session.add_all([project, reporter])
+        session.flush()
+
+        status = WorkflowState(project_id=project.id, name="To Do")
+        session.add(status)
+        session.flush()
+
+        parent = WorkItem(
+            project_id=project.id,
+            ticket_key="EXAMPLE-1",
+            title="Parent story",
+            status_id=status.id,
+            reporter_id=reporter.id,
+        )
+        child = WorkItem(
+            project_id=project.id,
+            ticket_key="EXAMPLE-2",
+            title="Child task",
+            status_id=status.id,
+            reporter_id=reporter.id,
+            parent=parent,
+        )
+        session.add_all([parent, child])
+        session.commit()
+
+        assert child.parent_id == parent.id
+        assert child.parent is parent
+        assert parent.children == [child]
+
+    assert WorkItem.__table__.c.parent_id.nullable is True
+    assert {
+        foreign_key.target_fullname
+        for foreign_key in WorkItem.__table__.c.parent_id.foreign_keys
+    } == {"work_items.id"}
+
+    engine.dispose()
