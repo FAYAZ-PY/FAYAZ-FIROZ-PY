@@ -1,7 +1,7 @@
 import uuid
 from datetime import timezone
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session
 
 from app.models.enums import SprintStatus
@@ -56,3 +56,33 @@ def test_sprints_have_composite_project_status_index():
     }
 
     assert indexes["idx_sprint_project_status"] == ["project_id", "status"]
+
+
+def test_deleting_project_cascades_to_its_sprints():
+    engine = create_engine("sqlite:///:memory:")
+
+    @event.listens_for(engine, "connect")
+    def enable_foreign_keys(connection, _):
+        cursor = connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    Project.__table__.create(engine)
+    Sprint.__table__.create(engine)
+
+    with Session(engine) as session:
+        project = Project(name="Example Project", key="EXAMPLE")
+        session.add(project)
+        session.flush()
+
+        sprint = Sprint(project_id=project.id, name="Sprint 1")
+        session.add(sprint)
+        session.commit()
+        sprint_id = sprint.id
+
+        session.delete(project)
+        session.commit()
+
+        assert session.scalar(select(Sprint.id).where(Sprint.id == sprint_id)) is None
+
+    engine.dispose()
