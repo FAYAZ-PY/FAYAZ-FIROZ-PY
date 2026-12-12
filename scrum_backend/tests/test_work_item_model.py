@@ -1,7 +1,8 @@
 import uuid
 from datetime import timezone
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import Column, MetaData, Table, create_engine, event, select
+from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Session
 
 from app.models.enums import WorkItemPriority, WorkItemType
@@ -211,5 +212,54 @@ def test_parent_and_children_work_item_relationships_are_traversable():
         foreign_key.target_fullname
         for foreign_key in WorkItem.__table__.c.parent_id.foreign_keys
     } == {"work_items.id"}
+
+    engine.dispose()
+
+
+def test_deleting_project_cascades_to_work_items():
+    engine = create_engine("sqlite:///:memory:")
+
+    @event.listens_for(engine, "connect")
+    def enable_foreign_keys(connection, _):
+        cursor = connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    workflow_states = Table(
+        "workflow_states",
+        MetaData(),
+        Column("id", UUID(as_uuid=True), primary_key=True),
+    )
+    Project.__table__.create(engine)
+    User.__table__.create(engine)
+    workflow_states.create(engine)
+    WorkItem.__table__.create(engine)
+
+    with Session(engine) as session:
+        project = Project(name="Example Project", key="EXAMPLE")
+        reporter = User(
+            email="reporter@example.com",
+            password_hash="hash",
+            full_name="Reporter",
+        )
+        session.add_all([project, reporter])
+        session.flush()
+
+        status_id = uuid.uuid4()
+        session.execute(workflow_states.insert().values(id=status_id))
+        work_item = WorkItem(
+            project_id=project.id,
+            ticket_key="EXAMPLE-1",
+            title="Example story",
+            status_id=status_id,
+            reporter_id=reporter.id,
+        )
+        session.add(work_item)
+        session.commit()
+
+        session.delete(project)
+        session.commit()
+
+        assert session.scalar(select(WorkItem.id)) is None
 
     engine.dispose()
