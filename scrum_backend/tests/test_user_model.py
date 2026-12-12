@@ -1,7 +1,9 @@
 import uuid
 from datetime import timezone
 
+import pytest
 from sqlalchemy import create_engine
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.enums import UserRole
@@ -13,7 +15,11 @@ def test_new_user_receives_uuid_timestamps_and_defaults():
     User.__table__.create(engine)
 
     with Session(engine) as session:
-        user = User()
+        user = User(
+            email="developer@example.com",
+            password_hash="hash",
+            full_name="Developer",
+        )
         session.add(user)
         session.commit()
 
@@ -27,5 +33,47 @@ def test_new_user_receives_uuid_timestamps_and_defaults():
         column = User.__table__.c[field_name]
         assert column.type.timezone is True
         assert column.default.arg(None).tzinfo is timezone.utc
+
+    engine.dispose()
+
+
+def test_user_identity_fields_are_required_and_have_documented_lengths():
+    columns = User.__table__.c
+
+    assert columns.email.nullable is False
+    assert columns.email.type.length == 255
+    assert columns.email.unique is True
+    assert columns.email.index is True
+    assert columns.password_hash.nullable is False
+    assert columns.password_hash.type.length == 255
+    assert columns.full_name.nullable is False
+    assert columns.full_name.type.length == 100
+    assert columns.role.nullable is False
+    assert columns.is_active.nullable is False
+
+
+def test_user_email_must_be_unique():
+    engine = create_engine("sqlite:///:memory:")
+    User.__table__.create(engine)
+
+    with Session(engine) as session:
+        session.add(
+            User(
+                email="developer@example.com",
+                password_hash="hash",
+                full_name="Developer",
+            )
+        )
+        session.commit()
+
+        session.add(
+            User(
+                email="developer@example.com",
+                password_hash="another-hash",
+                full_name="Another Developer",
+            )
+        )
+        with pytest.raises(IntegrityError):
+            session.commit()
 
     engine.dispose()
