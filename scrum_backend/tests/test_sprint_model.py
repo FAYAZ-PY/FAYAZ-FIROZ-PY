@@ -47,3 +47,12 @@ def test_sprint_persists_with_documented_defaults_and_fields():
     assert columns.created_at.default.arg(None).tzinfo is timezone.utc
 
     engine.dispose()
+
+
+def test_sprints_have_composite_project_status_index():
+    indexes = {
+        index.name: [column.name for column in index.columns]
+        for index in Sprint.__table__.indexes
+    }
+
+    assert indexes["idx_sprint_project_status"] == ["project_id", "status"]
