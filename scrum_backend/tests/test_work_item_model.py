@@ -1,0 +1,84 @@
+import uuid
+from datetime import timezone
+
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import Session
+
+from app.models.project import Project
+from app.models.sprint import WorkflowState
+from app.models.user import User
+from app.models.work_item import WorkItem
+
+
+def test_work_item_persists_with_required_references_and_fields():
+    engine = create_engine("sqlite:///:memory:")
+
+    @event.listens_for(engine, "connect")
+    def enable_foreign_keys(connection, _):
+        cursor = connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    Project.__table__.create(engine)
+    User.__table__.create(engine)
+    WorkflowState.__table__.create(engine)
+    WorkItem.__table__.create(engine)
+
+    with Session(engine) as session:
+        project = Project(name="Example Project", key="EXAMPLE")
+        reporter = User(
+            email="reporter@example.com",
+            password_hash="hash",
+            full_name="Reporter",
+        )
+        session.add_all([project, reporter])
+        session.flush()
+
+        status = WorkflowState(project_id=project.id, name="To Do")
+        session.add(status)
+        session.flush()
+
+        work_item = WorkItem(
+            project_id=project.id,
+            ticket_key="EXAMPLE-1",
+            title="Example story",
+            status_id=status.id,
+            reporter_id=reporter.id,
+        )
+        session.add(work_item)
+        session.commit()
+
+        assert isinstance(work_item.id, uuid.UUID)
+        assert work_item.project_id == project.id
+        assert work_item.status_id == status.id
+        assert work_item.reporter_id == reporter.id
+        assert work_item.ticket_key == "EXAMPLE-1"
+        assert work_item.title == "Example story"
+        assert work_item.created_at is not None
+        assert work_item.updated_at is not None
+
+    columns = WorkItem.__table__.c
+    for column_name, target in (
+        ("project_id", "projects.id"),
+        ("status_id", "workflow_states.id"),
+        ("reporter_id", "users.id"),
+    ):
+        column = columns[column_name]
+        assert column.nullable is False
+        assert {foreign_key.target_fullname for foreign_key in column.foreign_keys} == {
+            target
+        }
+
+    assert columns.ticket_key.nullable is False
+    assert columns.ticket_key.type.length == 20
+    assert columns.ticket_key.unique is True
+    assert columns.ticket_key.index is True
+    assert columns.title.nullable is False
+    assert columns.title.type.length == 255
+
+    for column_name in ("created_at", "updated_at"):
+        column = columns[column_name]
+        assert column.type.timezone is True
+        assert column.default.arg(None).tzinfo is timezone.utc
+
+    engine.dispose()
