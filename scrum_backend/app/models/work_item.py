@@ -74,3 +74,10 @@ class WorkItem(Base):
     children: Mapped[List["WorkItem"]] = relationship(
         "WorkItem", back_populates="parent"
     )
+    project: Mapped["Project"] = relationship("Project")
+    sprint: Mapped[Optional["Sprint"]] = relationship("Sprint")
+    status_state: Mapped["WorkflowState"] = relationship("WorkflowState")
+    assignee: Mapped[Optional["User"]] = relationship(
+        "User", foreign_keys=[assignee_id]
+    )
+    reporter: Mapped["User"] = relationship("User", foreign_keys=[reporter_id])

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.models.enums import WorkItemPriority, WorkItemType
 from app.models.project import Project
-from app.models.sprint import WorkflowState
+from app.models.sprint import Sprint, WorkflowState
 from app.models.user import User
 from app.models.work_item import WorkItem
 
@@ -23,6 +23,7 @@ def test_work_item_persists_with_required_references_and_fields():
 
     Project.__table__.create(engine)
     User.__table__.create(engine)
+    Sprint.__table__.create(engine)
     WorkflowState.__table__.create(engine)
     WorkItem.__table__.create(engine)
 
@@ -232,6 +233,7 @@ def test_deleting_project_cascades_to_work_items():
     )
     Project.__table__.create(engine)
     User.__table__.create(engine)
+    Sprint.__table__.create(engine)
     workflow_states.create(engine)
     WorkItem.__table__.create(engine)
 
@@ -277,3 +279,64 @@ def test_assignee_and_sprint_foreign_keys_are_optional_with_set_null():
         foreign_key = next(iter(column.foreign_keys))
         assert foreign_key.target_fullname == target
         assert foreign_key.ondelete == "SET NULL"
+
+
+def test_work_item_relationships_resolve_related_records():
+    engine = create_engine("sqlite:///:memory:")
+    Project.__table__.create(engine)
+    User.__table__.create(engine)
+    Sprint.__table__.create(engine)
+    WorkflowState.__table__.create(engine)
+    WorkItem.__table__.create(engine)
+
+    with Session(engine) as session:
+        project = Project(name="Example Project", key="EXAMPLE")
+        reporter = User(
+            email="reporter@example.com",
+            password_hash="hash",
+            full_name="Reporter",
+        )
+        assignee = User(
+            email="assignee@example.com",
+            password_hash="hash",
+            full_name="Assignee",
+        )
+        session.add_all([project, reporter, assignee])
+        session.flush()
+
+        sprint = Sprint(project_id=project.id, name="Sprint 1")
+        status = WorkflowState(project_id=project.id, name="To Do")
+        session.add_all([sprint, status])
+        session.flush()
+
+        assigned_item = WorkItem(
+            project_id=project.id,
+            ticket_key="EXAMPLE-1",
+            title="Assigned story",
+            status_id=status.id,
+            reporter_id=reporter.id,
+            assignee_id=assignee.id,
+            sprint_id=sprint.id,
+        )
+        unassigned_item = WorkItem(
+            project_id=project.id,
+            ticket_key="EXAMPLE-2",
+            title="Unassigned story",
+            status_id=status.id,
+            reporter_id=reporter.id,
+        )
+        session.add_all([assigned_item, unassigned_item])
+        session.commit()
+
+        session.expire(assigned_item)
+        assert assigned_item.project == project
+        assert assigned_item.status_state == status
+        assert assigned_item.reporter == reporter
+        assert assigned_item.assignee == assignee
+        assert assigned_item.sprint == sprint
+
+        session.expire(unassigned_item)
+        assert unassigned_item.assignee is None
+        assert unassigned_item.sprint is None
+
+    engine.dispose()
