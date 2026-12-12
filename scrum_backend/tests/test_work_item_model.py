@@ -263,3 +263,17 @@ def test_deleting_project_cascades_to_work_items():
         assert session.scalar(select(WorkItem.id)) is None
 
     engine.dispose()
+
+
+def test_assignee_and_sprint_foreign_keys_are_optional_with_set_null():
+    columns = WorkItem.__table__.c
+
+    for column_name, target in (
+        ("assignee_id", "users.id"),
+        ("sprint_id", "sprints.id"),
+    ):
+        column = columns[column_name]
+        assert column.nullable is True
+        foreign_key = next(iter(column.foreign_keys))
+        assert foreign_key.target_fullname == target
+        assert foreign_key.ondelete == "SET NULL"
