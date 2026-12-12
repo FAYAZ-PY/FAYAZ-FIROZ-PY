@@ -87,7 +87,7 @@ class WorkItem(Base):
     )
 
     parent: Mapped[Optional["WorkItem"]] = relationship(
-        "WorkItem", remote_side=[id], back_populates="children"
+        "WorkItem", remote_side=[id], back_populates="parent"
     )
     children: Mapped[List["WorkItem"]] = relationship(
         "WorkItem",

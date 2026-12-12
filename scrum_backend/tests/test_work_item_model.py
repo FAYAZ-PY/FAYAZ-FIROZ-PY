@@ -11,7 +11,6 @@ from app.models.sprint import Sprint, WorkflowState
 from app.models.user import User
 from app.models.work_item import WorkItem
 
-
 def test_work_item_persists_with_required_references_and_fields():
     engine = create_engine("sqlite:///:memory:")
 
@@ -86,7 +85,6 @@ def test_work_item_persists_with_required_references_and_fields():
 
     engine.dispose()
 
-
 def test_work_item_defaults_type_and_priority():
     engine = create_engine("sqlite:///:memory:")
     Project.__table__.create(engine)
@@ -122,7 +120,6 @@ def test_work_item_defaults_type_and_priority():
         assert work_item.priority is WorkItemPriority.MEDIUM
 
     engine.dispose()
-
 
 def test_work_item_description_and_story_points_may_be_omitted():
     engine = create_engine("sqlite:///:memory:")
@@ -163,7 +160,6 @@ def test_work_item_description_and_story_points_may_be_omitted():
     assert WorkItem.__table__.c.status_id.nullable is False
 
     engine.dispose()
-
 
 def test_parent_and_children_work_item_relationships_are_traversable():
     engine = create_engine("sqlite:///:memory:")
@@ -216,7 +212,6 @@ def test_parent_and_children_work_item_relationships_are_traversable():
 
     engine.dispose()
 
-
 def test_deleting_project_cascades_to_work_items():
     engine = create_engine("sqlite:///:memory:")
 
@@ -266,7 +261,6 @@ def test_deleting_project_cascades_to_work_items():
 
     engine.dispose()
 
-
 def test_assignee_and_sprint_foreign_keys_are_optional_with_set_null():
     columns = WorkItem.__table__.c
 
@@ -279,7 +273,6 @@ def test_assignee_and_sprint_foreign_keys_are_optional_with_set_null():
         foreign_key = next(iter(column.foreign_keys))
         assert foreign_key.target_fullname == target
         assert foreign_key.ondelete == "SET NULL"
-
 
 def test_work_item_relationships_resolve_related_records():
     engine = create_engine("sqlite:///:memory:")
@@ -341,7 +334,6 @@ def test_work_item_relationships_resolve_related_records():
 
     engine.dispose()
 
-
 def test_work_item_lookup_and_composite_indexes_are_defined():
     indexes = {
         index.name: [column.name for column in index.columns]
@@ -361,7 +353,6 @@ def test_work_item_lookup_and_composite_indexes_are_defined():
             indexed_columns == [column_name]
             for indexed_columns in indexes.values()
         )
-
 
 def test_deleting_parent_work_item_cascades_to_children():
     engine = create_engine("sqlite:///:memory:")
