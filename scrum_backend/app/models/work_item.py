@@ -1,11 +1,12 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, String
+from sqlalchemy import DateTime, Enum as SQLEnum, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.session import Base
+from app.models.enums import WorkItemPriority, WorkItemType
 
 
 class WorkItem(Base):
@@ -29,6 +30,12 @@ class WorkItem(Base):
     )
     reporter_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
+    )
+    item_type: Mapped[WorkItemType] = mapped_column(
+        SQLEnum(WorkItemType), default=WorkItemType.STORY, nullable=False
+    )
+    priority: Mapped[WorkItemPriority] = mapped_column(
+        SQLEnum(WorkItemPriority), default=WorkItemPriority.MEDIUM, nullable=False
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
