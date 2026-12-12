@@ -1,5 +1,5 @@
 import uuid
-from datetime import timezone
+from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy import create_engine
@@ -75,5 +75,29 @@ def test_user_email_must_be_unique():
         )
         with pytest.raises(IntegrityError):
             session.commit()
+
+    engine.dispose()
+
+
+def test_updated_at_refreshes_when_user_changes():
+    engine = create_engine("sqlite:///:memory:")
+    User.__table__.create(engine)
+    old_updated_at = datetime(2000, 1, 1, tzinfo=timezone.utc)
+
+    with Session(engine) as session:
+        user = User(
+            email="developer@example.com",
+            password_hash="hash",
+            full_name="Developer",
+            updated_at=old_updated_at,
+        )
+        session.add(user)
+        session.commit()
+        assert user.updated_at.replace(tzinfo=timezone.utc) == old_updated_at
+
+        user.full_name = "Updated Developer"
+        session.commit()
+
+        assert user.updated_at.replace(tzinfo=timezone.utc) > old_updated_at
 
     engine.dispose()
