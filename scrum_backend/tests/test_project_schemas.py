@@ -1,7 +1,13 @@
+import uuid
+from datetime import datetime
+
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
-from app.schemas.project import ProjectCreate
+from app.models.project import Project
+from app.schemas.project import ProjectCreate, ProjectResponse
 
 
 def test_project_create_accepts_valid_values_and_optional_description():
@@ -47,3 +53,33 @@ def test_project_create_accepts_name_and_key_boundaries():
 def test_project_create_rejects_invalid_name_or_key(payload):
     with pytest.raises(ValidationError):
         ProjectCreate.model_validate(payload)
+
+
+def test_project_response_serializes_orm_project():
+    engine = create_engine("sqlite:///:memory:")
+    Project.__table__.create(engine)
+
+    with Session(engine) as session:
+        project = Project(name="Project Alpha", key="PA", description=None)
+        session.add(project)
+        session.commit()
+
+        response = ProjectResponse.model_validate(project)
+        data = response.model_dump()
+
+        assert isinstance(response.id, uuid.UUID)
+        assert response.name == "Project Alpha"
+        assert response.key == "PA"
+        assert response.description is None
+        assert isinstance(response.created_at, datetime)
+        assert data["description"] is None
+
+    assert set(ProjectResponse.model_fields) == {
+        "id",
+        "name",
+        "key",
+        "description",
+        "created_at",
+    }
+
+    engine.dispose()
