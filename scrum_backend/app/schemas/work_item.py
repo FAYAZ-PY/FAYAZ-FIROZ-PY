@@ -1,10 +1,11 @@
 import uuid
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.enums import WorkItemPriority, WorkItemType
+from app.schemas.auth import UserResponse
 
 
 class WorkItemCreate(BaseModel):
@@ -62,5 +63,34 @@ class WorkItemResponse(BaseModel):
     parent_id: Optional[uuid.UUID]
     created_at: datetime
     updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class CommentResponse(BaseModel):
+    id: uuid.UUID
+    body: str
+    author: UserResponse
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AttachmentResponse(BaseModel):
+    id: uuid.UUID
+    file_name: str
+    s3_url: str
+    file_size_bytes: int
+    mime_type: str
+    uploaded_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class WorkItemDetailResponse(WorkItemResponse):
+    assignee: Optional[UserResponse] = None
+    reporter: UserResponse
+    comments: List[CommentResponse] = Field(default_factory=list)
+    attachments: List[AttachmentResponse] = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)
