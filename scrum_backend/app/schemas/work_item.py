@@ -1,7 +1,8 @@
 import uuid
+from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.enums import WorkItemPriority, WorkItemType
 
@@ -43,3 +44,23 @@ class WorkItemUpdate(BaseModel):
         if value is None:
             raise ValueError("This field cannot be null when provided")
         return value
+
+
+class WorkItemResponse(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    ticket_key: str
+    title: str
+    description: Optional[str]
+    item_type: WorkItemType
+    priority: WorkItemPriority
+    story_points: Optional[int]
+    status_id: uuid.UUID
+    assignee_id: Optional[uuid.UUID]
+    reporter_id: uuid.UUID
+    sprint_id: Optional[uuid.UUID]
+    parent_id: Optional[uuid.UUID]
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
