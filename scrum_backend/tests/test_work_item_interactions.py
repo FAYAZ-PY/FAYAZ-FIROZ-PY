@@ -156,3 +156,12 @@ def test_comment_fields_and_work_item_delete_cascade():
     )
 
     engine.dispose()
+
+
+def test_comments_have_work_item_lookup_index():
+    indexes = {
+        index.name: [column.name for column in index.columns]
+        for index in Comment.__table__.indexes
+    }
+
+    assert indexes["ix_comments_work_item_id"] == ["work_item_id"]
