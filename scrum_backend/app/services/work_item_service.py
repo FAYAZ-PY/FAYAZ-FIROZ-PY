@@ -5,8 +5,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
+from app.models.sprint import WorkflowState
 from app.models.work_item import WorkItem
 from app.schemas.work_item import WorkItemCreate, WorkItemUpdate
+
+
+class CrossProjectWorkflowStateError(ValueError):
+    def __init__(self) -> None:
+        super().__init__("A work item must use a workflow state from its project")
 
 
 class DuplicateTicketKeyError(Exception):
@@ -88,6 +94,14 @@ def update_work_item(
     update_fields = update_data.model_dump(exclude_unset=True)
     if update_fields.get("parent_id") == work_item.id:
         raise SelfParentError()
+
+    status_id = update_fields.get("status_id")
+    if status_id is not None:
+        status_project_id = session.scalar(
+            select(WorkflowState.project_id).where(WorkflowState.id == status_id)
+        )
+        if status_project_id != work_item.project_id:
+            raise CrossProjectWorkflowStateError()
 
     for field, value in update_fields.items():
         setattr(work_item, field, value)
