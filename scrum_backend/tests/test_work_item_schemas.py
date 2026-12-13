@@ -7,11 +7,18 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.models.enums import WorkItemPriority, WorkItemType
+from app.models.interaction import Attachment, Comment
 from app.models.project import Project
 from app.models.sprint import Sprint, WorkflowState
 from app.models.user import User
 from app.models.work_item import WorkItem
-from app.schemas.work_item import WorkItemCreate, WorkItemResponse, WorkItemUpdate
+from app.schemas.auth import UserResponse
+from app.schemas.work_item import (
+    WorkItemCreate,
+    WorkItemDetailResponse,
+    WorkItemResponse,
+    WorkItemUpdate,
+)
 
 
 def test_work_item_create_applies_defaults_and_accepts_nullable_fields():
@@ -306,5 +313,123 @@ def test_work_item_response_serializes_orm_attributes():
         "created_at",
         "updated_at",
     }
+
+    engine.dispose()
+
+
+def test_work_item_detail_response_serializes_related_records_and_defaults():
+    engine = create_engine("sqlite:///:memory:")
+    Project.__table__.create(engine)
+    User.__table__.create(engine)
+    Sprint.__table__.create(engine)
+    WorkflowState.__table__.create(engine)
+    WorkItem.__table__.create(engine)
+    Comment.__table__.create(engine)
+    Attachment.__table__.create(engine)
+
+    with Session(engine) as session:
+        project = Project(name="Example Project", key="EXAMPLE")
+        reporter = User(
+            email="reporter@example.com",
+            password_hash="reporter-hash",
+            full_name="Reporter",
+        )
+        session.add_all([project, reporter])
+        session.flush()
+
+        status = WorkflowState(project_id=project.id, name="To Do")
+        session.add(status)
+        session.flush()
+
+        work_item = WorkItem(
+            project_id=project.id,
+            ticket_key="EXAMPLE-1",
+            title="Work item detail",
+            status_id=status.id,
+            reporter_id=reporter.id,
+        )
+        session.add(work_item)
+        session.flush()
+
+        comment = Comment(
+            work_item_id=work_item.id,
+            author_id=reporter.id,
+            body="A persisted comment",
+        )
+        attachment = Attachment(
+            work_item_id=work_item.id,
+            uploaded_by_id=reporter.id,
+            file_name="design.pdf",
+            s3_url="s3://example/design.pdf",
+            file_size_bytes=2048,
+            mime_type="application/pdf",
+        )
+        session.add_all([comment, attachment])
+        session.commit()
+
+        detail = WorkItemDetailResponse.model_validate(work_item)
+        assert detail.assignee is None
+        assert isinstance(detail.reporter, UserResponse)
+        assert detail.reporter.id == reporter.id
+        assert len(detail.comments) == 1
+        assert detail.comments[0].id == comment.id
+        assert detail.comments[0].body == "A persisted comment"
+        assert isinstance(detail.comments[0].author, UserResponse)
+        assert detail.comments[0].author.id == reporter.id
+        assert isinstance(detail.comments[0].created_at, datetime)
+        assert len(detail.attachments) == 1
+        assert detail.attachments[0].id == attachment.id
+        assert detail.attachments[0].file_name == "design.pdf"
+        assert detail.attachments[0].s3_url == "s3://example/design.pdf"
+        assert detail.attachments[0].file_size_bytes == 2048
+        assert detail.attachments[0].mime_type == "application/pdf"
+        assert isinstance(detail.attachments[0].uploaded_at, datetime)
+
+        serialized = detail.model_dump()
+        assert set(serialized) == set(WorkItemResponse.model_fields) | {
+            "assignee",
+            "reporter",
+            "comments",
+            "attachments",
+        }
+        assert set(serialized["comments"][0]) == {
+            "id",
+            "body",
+            "author",
+            "created_at",
+        }
+        assert set(serialized["attachments"][0]) == {
+            "id",
+            "file_name",
+            "s3_url",
+            "file_size_bytes",
+            "mime_type",
+            "uploaded_at",
+        }
+        assert "password_hash" not in serialized["reporter"]
+        assert "password_hash" not in serialized["comments"][0]["author"]
+
+        empty_work_item = WorkItem(
+            project_id=project.id,
+            ticket_key="EXAMPLE-2",
+            title="Work item without details",
+            status_id=status.id,
+            reporter_id=reporter.id,
+        )
+        session.add(empty_work_item)
+        session.commit()
+        empty_detail = WorkItemDetailResponse.model_validate(empty_work_item)
+
+        assert empty_detail.comments == []
+        assert empty_detail.attachments == []
+
+        empty_payload = WorkItemResponse.model_validate(empty_work_item).model_dump()
+        empty_payload["reporter"] = UserResponse.model_validate(reporter)
+        empty_payload["assignee"] = None
+        detail_with_omitted_collections = WorkItemDetailResponse.model_validate(
+            empty_payload
+        )
+        assert detail_with_omitted_collections.comments == []
+        assert detail_with_omitted_collections.attachments == []
 
     engine.dispose()
