@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.models.enums import WorkItemPriority, WorkItemType
-from app.schemas.work_item import WorkItemCreate
+from app.schemas.work_item import WorkItemCreate, WorkItemUpdate
 
 
 def test_work_item_create_applies_defaults_and_accepts_nullable_fields():
@@ -126,3 +126,84 @@ def test_work_item_create_accepts_story_point_boundaries(story_points):
 def test_work_item_create_rejects_invalid_fields(payload):
     with pytest.raises(ValidationError):
         WorkItemCreate.model_validate(payload)
+
+
+def test_work_item_update_allows_every_declared_field_to_be_omitted():
+    update = WorkItemUpdate()
+
+    assert update.model_fields_set == set()
+    assert set(WorkItemUpdate.model_fields) == {
+        "title",
+        "description",
+        "status_id",
+        "item_type",
+        "priority",
+        "story_points",
+        "assignee_id",
+        "sprint_id",
+        "parent_id",
+    }
+
+
+def test_work_item_update_accepts_valid_partial_fields():
+    status_id = uuid.uuid4()
+    update = WorkItemUpdate(
+        title="Update work item",
+        description=None,
+        status_id=status_id,
+        item_type=WorkItemType.BUG,
+        priority=WorkItemPriority.URGENT,
+        story_points=0,
+        assignee_id=None,
+        sprint_id=None,
+        parent_id=None,
+    )
+
+    assert update.title == "Update work item"
+    assert update.description is None
+    assert update.status_id == status_id
+    assert update.item_type is WorkItemType.BUG
+    assert update.priority is WorkItemPriority.URGENT
+    assert update.story_points == 0
+    assert update.assignee_id is None
+    assert update.sprint_id is None
+    assert update.parent_id is None
+
+
+@pytest.mark.parametrize("title", ["T" * 3, "T" * 255])
+def test_work_item_update_accepts_title_boundaries(title):
+    update = WorkItemUpdate(title=title)
+
+    assert update.title == title
+
+
+@pytest.mark.parametrize("story_points", [0, 100])
+def test_work_item_update_accepts_story_point_boundaries(story_points):
+    update = WorkItemUpdate(story_points=story_points)
+
+    assert update.story_points == story_points
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"title": "AB"},
+        {"title": "T" * 256},
+        {"title": None},
+        {"status_id": "not-a-uuid"},
+        {"status_id": None},
+        {"story_points": -1},
+        {"story_points": 101},
+        {"story_points": 3.5},
+        {"story_points": "5"},
+        {"story_points": True},
+        {"story_points": None},
+        {"item_type": "FEATURE"},
+        {"item_type": None},
+        {"priority": "BLOCKER"},
+        {"priority": None},
+    ],
+)
+def test_work_item_update_rejects_invalid_provided_values(payload):
+    with pytest.raises(ValidationError):
+        WorkItemUpdate.model_validate(payload)
