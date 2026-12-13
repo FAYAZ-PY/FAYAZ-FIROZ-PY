@@ -3,9 +3,13 @@ from datetime import datetime
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
 from app.models.enums import SprintStatus
-from app.schemas.sprint import SprintCreate, SprintUpdate
+from app.models.project import Project
+from app.models.sprint import Sprint
+from app.schemas.sprint import SprintCreate, SprintResponse, SprintUpdate
 
 
 def test_sprint_create_accepts_required_fields_and_nullable_values():
@@ -87,3 +91,49 @@ def test_sprint_update_rejects_invalid_status(status):
 def test_sprint_update_rejects_invalid_provided_name(name):
     with pytest.raises(ValidationError):
         SprintUpdate.model_validate({"name": name})
+
+
+def test_sprint_response_serializes_orm_sprint():
+    engine = create_engine("sqlite:///:memory:")
+    Project.__table__.create(engine)
+    Sprint.__table__.create(engine)
+
+    with Session(engine) as session:
+        project = Project(name="Project Alpha", key="PA")
+        session.add(project)
+        session.flush()
+
+        sprint = Sprint(
+            project_id=project.id,
+            name="Sprint One",
+            goal="Deliver the first increment",
+            start_date=datetime(2026, 1, 1),
+            end_date=datetime(2026, 1, 14),
+            status=SprintStatus.ACTIVE,
+        )
+        session.add(sprint)
+        session.commit()
+
+        response = SprintResponse.model_validate(sprint)
+        data = response.model_dump()
+
+        assert isinstance(response.id, uuid.UUID)
+        assert response.project_id == project.id
+        assert response.name == "Sprint One"
+        assert response.goal == "Deliver the first increment"
+        assert response.start_date == datetime(2026, 1, 1)
+        assert response.end_date == datetime(2026, 1, 14)
+        assert response.status is SprintStatus.ACTIVE
+        assert isinstance(response.created_at, datetime)
+        assert set(data) == {
+            "id",
+            "project_id",
+            "name",
+            "goal",
+            "start_date",
+            "end_date",
+            "status",
+            "created_at",
+        }
+
+    engine.dispose()
