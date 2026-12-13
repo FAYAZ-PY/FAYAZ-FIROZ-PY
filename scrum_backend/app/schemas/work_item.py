@@ -7,7 +7,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.models.enums import WorkItemPriority, WorkItemType
 from app.schemas.auth import UserResponse
 
-
 class WorkItemCreate(BaseModel):
     project_id: uuid.UUID
     status_id: uuid.UUID
@@ -19,7 +18,6 @@ class WorkItemCreate(BaseModel):
     assignee_id: Optional[uuid.UUID] = None
     sprint_id: Optional[uuid.UUID] = None
     parent_id: Optional[uuid.UUID] = None
-
 
 class WorkItemUpdate(BaseModel):
     title: Optional[str] = Field(default=None, min_length=3, max_length=255)
@@ -46,7 +44,6 @@ class WorkItemUpdate(BaseModel):
             raise ValueError("This field cannot be null when provided")
         return value
 
-
 class WorkItemResponse(BaseModel):
     id: uuid.UUID
     project_id: uuid.UUID
@@ -66,7 +63,6 @@ class WorkItemResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-
 class CommentResponse(BaseModel):
     id: uuid.UUID
     body: str
@@ -74,7 +70,6 @@ class CommentResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
-
 
 class AttachmentResponse(BaseModel):
     id: uuid.UUID
@@ -85,7 +80,6 @@ class AttachmentResponse(BaseModel):
     uploaded_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
-
 
 class WorkItemDetailResponse(WorkItemResponse):
     assignee: Optional[UserResponse] = None
