@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.enums import SprintStatus
 
@@ -28,3 +28,16 @@ class SprintUpdate(BaseModel):
         if value is None:
             raise ValueError("This field cannot be null when provided")
         return value
+
+
+class SprintResponse(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    name: str
+    goal: Optional[str]
+    start_date: Optional[datetime]
+    end_date: Optional[datetime]
+    status: SprintStatus
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
