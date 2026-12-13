@@ -6,7 +6,7 @@ import alembic
 import sqlalchemy
 from sqlalchemy.pool import NullPool
 
-from app.db.session import Base
+from app.db.session import Base, DATABASE_URL
 
 
 def test_online_migrations_use_application_metadata_nullpool_and_transaction(
@@ -52,6 +52,7 @@ def test_online_migrations_use_application_metadata_nullpool_and_transaction(
 
     def create_migration_engine(configuration, prefix, poolclass):
         migration_state["poolclass"] = poolclass
+        migration_state["database_url"] = configuration["sqlalchemy.url"]
         return MigrationEngine()
 
     monkeypatch.setattr(alembic, "context", MigrationContext())
@@ -64,5 +65,6 @@ def test_online_migrations_use_application_metadata_nullpool_and_transaction(
     assert namespace["target_metadata"] is Base.metadata
     assert migration_state["configuration"]["target_metadata"] is Base.metadata
     assert migration_state["poolclass"] is NullPool
+    assert migration_state["database_url"] == DATABASE_URL
     assert migration_state["migrations_ran"] is True
     assert migration_state["in_transaction"] is False
