@@ -1,0 +1,71 @@
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.models.project import Project
+from app.models.work_item import WorkItem
+from app.schemas.work_item import WorkItemCreate
+
+
+class DuplicateTicketKeyError(Exception):
+    def __init__(self, ticket_key: str) -> None:
+        self.ticket_key = ticket_key
+        super().__init__(f"Ticket key {ticket_key} already exists")
+
+
+def _is_ticket_key_conflict(error: IntegrityError) -> bool:
+    diagnostic = getattr(error.orig, "diag", None)
+    constraint_name = getattr(diagnostic, "constraint_name", None)
+    if constraint_name == "ix_work_items_ticket_key":
+        return True
+
+    message = str(error.orig)
+    return (
+        "UNIQUE constraint failed:" in message
+        and "work_items.ticket_key" in message
+    )
+
+
+def create_work_item(
+    session: Session,
+    work_item_data: WorkItemCreate,
+    *,
+    reporter_id: uuid.UUID,
+) -> WorkItem:
+    project = session.scalar(
+        select(Project)
+        .where(Project.id == work_item_data.project_id)
+        .with_for_update()
+    )
+    if project is None:
+        raise LookupError(f"Project {work_item_data.project_id} does not exist")
+
+    prefix = f"{project.key}-"
+    ticket_keys = session.scalars(
+        select(WorkItem.ticket_key).where(WorkItem.project_id == project.id)
+    )
+    existing_numbers = (
+        int(ticket_key[len(prefix) :])
+        for ticket_key in ticket_keys
+        if ticket_key.startswith(prefix)
+        and ticket_key[len(prefix) :].isdecimal()
+    )
+    next_number = max(existing_numbers, default=0) + 1
+
+    work_item = WorkItem(
+        **work_item_data.model_dump(),
+        ticket_key=f"{prefix}{next_number}",
+        reporter_id=reporter_id,
+    )
+    session.add(work_item)
+    try:
+        session.flush()
+    except IntegrityError as error:
+        is_duplicate_ticket_key = _is_ticket_key_conflict(error)
+        session.rollback()
+        if is_duplicate_ticket_key:
+            raise DuplicateTicketKeyError(work_item.ticket_key) from error
+        raise
+    return work_item
