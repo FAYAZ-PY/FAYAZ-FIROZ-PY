@@ -2,7 +2,13 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from app.models.enums import SprintStatus
 
@@ -13,6 +19,16 @@ class SprintCreate(BaseModel):
     goal: Optional[str] = None
     start_date: Optional[datetime] = None
     end_date: Optional[datetime] = None
+
+    @model_validator(mode="after")
+    def validate_date_order(self) -> "SprintCreate":
+        if (
+            self.start_date is not None
+            and self.end_date is not None
+            and self.end_date <= self.start_date
+        ):
+            raise ValueError("end_date must be later than start_date")
+        return self
 
 
 class SprintUpdate(BaseModel):
