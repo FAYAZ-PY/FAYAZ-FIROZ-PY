@@ -1,10 +1,17 @@
 import uuid
+from datetime import datetime
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
 from app.models.enums import WorkItemPriority, WorkItemType
-from app.schemas.work_item import WorkItemCreate, WorkItemUpdate
+from app.models.project import Project
+from app.models.sprint import Sprint, WorkflowState
+from app.models.user import User
+from app.models.work_item import WorkItem
+from app.schemas.work_item import WorkItemCreate, WorkItemResponse, WorkItemUpdate
 
 
 def test_work_item_create_applies_defaults_and_accepts_nullable_fields():
@@ -207,3 +214,97 @@ def test_work_item_update_accepts_story_point_boundaries(story_points):
 def test_work_item_update_rejects_invalid_provided_values(payload):
     with pytest.raises(ValidationError):
         WorkItemUpdate.model_validate(payload)
+
+
+def test_work_item_response_serializes_orm_attributes():
+    engine = create_engine("sqlite:///:memory:")
+    Project.__table__.create(engine)
+    User.__table__.create(engine)
+    Sprint.__table__.create(engine)
+    WorkflowState.__table__.create(engine)
+    WorkItem.__table__.create(engine)
+
+    with Session(engine) as session:
+        project = Project(name="Example Project", key="EXAMPLE")
+        reporter = User(
+            email="reporter@example.com",
+            password_hash="reporter-hash",
+            full_name="Reporter",
+        )
+        assignee = User(
+            email="assignee@example.com",
+            password_hash="assignee-hash",
+            full_name="Assignee",
+        )
+        session.add_all([project, reporter, assignee])
+        session.flush()
+
+        status = WorkflowState(project_id=project.id, name="In Progress")
+        sprint = Sprint(project_id=project.id, name="Sprint One")
+        session.add_all([status, sprint])
+        session.flush()
+
+        parent = WorkItem(
+            project_id=project.id,
+            ticket_key="EXAMPLE-1",
+            title="Parent work item",
+            status_id=status.id,
+            reporter_id=reporter.id,
+        )
+        session.add(parent)
+        session.flush()
+
+        work_item = WorkItem(
+            project_id=project.id,
+            ticket_key="EXAMPLE-2",
+            title="Implement response schema",
+            description="Serialize persisted work-item fields",
+            story_points=5,
+            status_id=status.id,
+            reporter_id=reporter.id,
+            assignee_id=assignee.id,
+            sprint_id=sprint.id,
+            parent_id=parent.id,
+            item_type=WorkItemType.TASK,
+            priority=WorkItemPriority.HIGH,
+        )
+        session.add(work_item)
+        session.commit()
+
+        response = WorkItemResponse.model_validate(work_item)
+
+        assert isinstance(response.id, uuid.UUID)
+        assert response.project_id == project.id
+        assert response.ticket_key == "EXAMPLE-2"
+        assert response.title == "Implement response schema"
+        assert response.description == "Serialize persisted work-item fields"
+        assert response.item_type is WorkItemType.TASK
+        assert response.priority is WorkItemPriority.HIGH
+        assert response.story_points == 5
+        assert response.status_id == status.id
+        assert response.assignee_id == assignee.id
+        assert response.reporter_id == reporter.id
+        assert response.sprint_id == sprint.id
+        assert response.parent_id == parent.id
+        assert isinstance(response.created_at, datetime)
+        assert isinstance(response.updated_at, datetime)
+
+    assert set(WorkItemResponse.model_fields) == {
+        "id",
+        "project_id",
+        "ticket_key",
+        "title",
+        "description",
+        "item_type",
+        "priority",
+        "story_points",
+        "status_id",
+        "assignee_id",
+        "reporter_id",
+        "sprint_id",
+        "parent_id",
+        "created_at",
+        "updated_at",
+    }
+
+    engine.dispose()
