@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models.enums import UserRole
 from app.models.user import User
-from app.schemas.auth import UserCreate, UserResponse
+from app.schemas.auth import LoginRequest, UserCreate, UserResponse
 
 
 def test_user_create_accepts_valid_email_and_defaults_role():
@@ -113,3 +113,23 @@ def test_user_response_serializes_orm_user_without_password_fields():
     }
 
     engine.dispose()
+
+
+def test_login_request_accepts_valid_email_and_required_password():
+    login = LoginRequest(email="developer@example.com", password="x")
+
+    assert str(login.email) == "developer@example.com"
+    assert login.password == "x"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"email": "not-an-email", "password": "secure-pass"},
+        {"email": "developer@example.com"},
+        {"email": "developer@example.com", "password": ""},
+    ],
+)
+def test_login_request_rejects_invalid_email_or_missing_password(payload):
+    with pytest.raises(ValidationError):
+        LoginRequest.model_validate(payload)

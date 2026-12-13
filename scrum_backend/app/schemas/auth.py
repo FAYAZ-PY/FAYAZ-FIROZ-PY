@@ -16,6 +16,11 @@ class UserCreate(UserBase):
     role: UserRole = UserRole.DEVELOPER
 
 
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(..., min_length=1)
+
+
 class UserResponse(UserBase):
     id: uuid.UUID
     role: UserRole
