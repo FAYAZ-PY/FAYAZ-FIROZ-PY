@@ -1,4 +1,7 @@
-from pydantic import BaseModel, EmailStr, Field
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.models.enums import UserRole
 
@@ -11,3 +14,12 @@ class UserBase(BaseModel):
 class UserCreate(UserBase):
     password: str = Field(..., min_length=8, max_length=64)
     role: UserRole = UserRole.DEVELOPER
+
+
+class UserResponse(UserBase):
+    id: uuid.UUID
+    role: UserRole
+    is_active: bool
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
