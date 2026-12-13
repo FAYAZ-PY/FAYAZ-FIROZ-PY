@@ -1,8 +1,10 @@
 import uuid
 from datetime import timezone
 
+import pytest
 from sqlalchemy import Column, MetaData, Table, create_engine, event, select
 from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.enums import WorkItemPriority, WorkItemType
@@ -83,6 +85,54 @@ def test_work_item_persists_with_required_references_and_fields():
         column = columns[column_name]
         assert column.type.timezone is True
         assert column.default.arg(None).tzinfo is timezone.utc
+
+    engine.dispose()
+
+
+def test_work_item_ticket_key_must_be_unique():
+    engine = create_engine("sqlite:///:memory:")
+    Project.__table__.create(engine)
+    User.__table__.create(engine)
+    WorkflowState.__table__.create(engine)
+    WorkItem.__table__.create(engine)
+
+    with Session(engine) as session:
+        project = Project(name="Example Project", key="EXAMPLE")
+        reporter = User(
+            email="reporter@example.com",
+            password_hash="hash",
+            full_name="Reporter",
+        )
+        session.add_all([project, reporter])
+        session.flush()
+
+        status = WorkflowState(project_id=project.id, name="To Do")
+        session.add(status)
+        session.flush()
+
+        session.add(
+            WorkItem(
+                project_id=project.id,
+                ticket_key="EXAMPLE-1",
+                title="First work item",
+                status_id=status.id,
+                reporter_id=reporter.id,
+            )
+        )
+        session.commit()
+
+        session.add(
+            WorkItem(
+                project_id=project.id,
+                ticket_key="EXAMPLE-1",
+                title="Duplicate work item",
+                status_id=status.id,
+                reporter_id=reporter.id,
+            )
+        )
+        with pytest.raises(IntegrityError):
+            session.commit()
+        session.rollback()
 
     engine.dispose()
 
