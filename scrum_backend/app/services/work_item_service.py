@@ -6,13 +6,18 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.models.work_item import WorkItem
-from app.schemas.work_item import WorkItemCreate
+from app.schemas.work_item import WorkItemCreate, WorkItemUpdate
 
 
 class DuplicateTicketKeyError(Exception):
     def __init__(self, ticket_key: str) -> None:
         self.ticket_key = ticket_key
         super().__init__(f"Ticket key {ticket_key} already exists")
+
+
+class SelfParentError(ValueError):
+    def __init__(self) -> None:
+        super().__init__("A work item cannot be its own parent")
 
 
 def _is_ticket_key_conflict(error: IntegrityError) -> bool:
@@ -68,4 +73,24 @@ def create_work_item(
         if is_duplicate_ticket_key:
             raise DuplicateTicketKeyError(work_item.ticket_key) from error
         raise
+    return work_item
+
+
+def update_work_item(
+    session: Session,
+    work_item_id: uuid.UUID,
+    update_data: WorkItemUpdate,
+) -> WorkItem:
+    work_item = session.get(WorkItem, work_item_id)
+    if work_item is None:
+        raise LookupError(f"Work item {work_item_id} does not exist")
+
+    update_fields = update_data.model_dump(exclude_unset=True)
+    if update_fields.get("parent_id") == work_item.id:
+        raise SelfParentError()
+
+    for field, value in update_fields.items():
+        setattr(work_item, field, value)
+
+    session.flush()
     return work_item
