@@ -1,4 +1,8 @@
 import importlib
+import os
+import subprocess
+import sys
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -47,6 +51,27 @@ def test_engine_uses_documented_connection_pool_settings(monkeypatch):
     assert pool._max_overflow == 20
     assert pool._recycle == 1800
     assert pool._pre_ping is True
+
+
+def test_engine_can_be_created_with_sqlite_url_for_migration_verification():
+    environment = os.environ.copy()
+    environment["DATABASE_URL"] = "sqlite:///:memory:"
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from app.db.session import engine; "
+            "assert engine.url.drivername == 'sqlite'",
+        ],
+        capture_output=True,
+        check=False,
+        cwd=Path(__file__).resolve().parents[1],
+        env=environment,
+        text=True,
+    )
+
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
 
 
 def test_get_db_yields_and_closes_session_after_request(monkeypatch):
