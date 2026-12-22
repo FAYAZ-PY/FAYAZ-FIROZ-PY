@@ -10,7 +10,7 @@ def test_engine_uses_database_url_from_environment(monkeypatch):
     database_url = "postgresql://test:test@db.example:5433/test_db"
     monkeypatch.setenv("DATABASE_URL", database_url)
 
-    session_module = importlib.import_module("app.db.session")
+    session_module = importlib.reload(importlib.import_module("app.db.session"))
 
     assert session_module.engine.url.drivername == "postgresql"
     assert session_module.engine.url.username == "test"
