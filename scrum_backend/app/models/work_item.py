@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import List, Optional, TYPE_CHECKING
 
 from sqlalchemy import (
     DateTime,
@@ -17,6 +17,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.session import Base
 from app.models.enums import WorkItemPriority, WorkItemType
 
+if TYPE_CHECKING:
+    from app.models.project import Project
+    from app.models.sprint import Sprint
+    from app.models.workflow_state import WorkflowState
+    from app.models.user import User
 
 class WorkItem(Base):
     __tablename__ = "work_items"
@@ -97,18 +102,6 @@ class WorkItem(Base):
         "User", foreign_keys=[assignee_id]
     )
     reporter: Mapped["User"] = relationship("User", foreign_keys=[reporter_id])
-    comments: Mapped[List["Comment"]] = relationship(
-        "Comment",
-        back_populates="work_item",
-        cascade="all, delete-orphan",
-        passive_deletes=True,
-    )
-    attachments: Mapped[List["Attachment"]] = relationship(
-        "Attachment",
-        back_populates="work_item",
-        cascade="all, delete-orphan",
-        passive_deletes=True,
-    )
 
     __table_args__ = (
         Index("idx_workitem_project_sprint", "project_id", "sprint_id"),
